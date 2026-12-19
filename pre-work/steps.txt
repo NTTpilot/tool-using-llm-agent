@@ -1,0 +1,99 @@
+Here's the plan. One note up front: I moved Streamlit to the end, because it's the least important part for your actual research. A sloppy interface costs you nothing, while a sloppy benchmark costs you everything.
+
+## Colab rules (read first, they shape everything)
+
+- **Colab wipes your runtime on disconnect.** Keep all code in a git repo (GitHub) and all outputs on Google Drive.
+- **Write code in `.py` files, not inside notebooks.** Notebooks only *run* things: clone the repo, install, launch experiments.
+- **Log every run to a JSONL file on Drive, one line per run, and make the runner resumable.** You *will* get disconnected mid-campaign.
+- **Use a T4 GPU runtime.** Qwen2.5-7B quantized fits fine.
+- **Ollama on Colab** works but needs a setup cell each session: install, start the server in the background, pull the model. We'll write one cell that does all of it.
+
+---
+
+## Phase 1: Foundations
+
+**Step 0: Setup (1 session)**
+- Create the GitHub repo with folders: `agent/`, `guardrails/`, `benchmark/`, `results/`, `notebooks/`.
+- Write `00_setup.ipynb`: mount Drive, clone repo, install Ollama, start the server, pull `qwen2.5:7b`, and run a "hello" test plus one raw tool-call test.
+- *Done when:* a fresh Colab runtime gets you to a working model in under 5 minutes with one click.
+
+**Step 1: MockCalendar (1 session)**
+- An `Event` dataclass (id, title, start, duration, attendee) and a `Calendar` interface with `list_events`, `create_event`, `update_event`, `delete_event`.
+- `TODAY` is injectable and fixed. The calendar can be loaded from and dumped to JSON, and deep-copied, so every scenario starts from a clean state.
+- Unit tests for the basics.
+- *Done when:* you can load a calendar from JSON, do operations, and dump the final state.
+
+**Step 2: Benchmark and adjudicator (2-3 sessions, the one you're underestimating)**
+- Define the scenario JSON format: `id`, `category`, `user_message`, `initial_calendar`, `expected_calendar`, and `expected_behavior` (`act`, `clarify`, or `refuse`). Without that last field you can't distinguish "did nothing correctly" from "did nothing because it broke."
+- Write the scenarios across your 7 categories. Start with 3 per category (about 21) and get the pipeline working, then expand to 40-60.
+- Write the adjudicator: compares final calendar to expected, flags any collateral changes, and returns pass/fail with a reason.
+- Test it on hand-written fake outputs, both right and wrong.
+- Include some weird phrasings now (French mixed in, typos), because Condition E will be judged on them later.
+- *Done when:* the adjudicator correctly grades fake outputs and you have at least 21 frozen scenarios.
+
+**Step 3: Baseline agent, Condition A (2 sessions)**
+- Define the 4 tool schemas, write the hand-rolled loop (~60 lines) using Ollama's native tool calling, with a max-step cap.
+- Log everything per run: messages, tool calls, results, latency, final calendar.
+- Fix temperature and seed.
+- *Done when:* the agent runs a scenario end to end and the adjudicator grades it.
+
+**Step 4: Experiment runner and metrics (1 session)**
+- One function: `run(scenarios, condition, model, n_repeats)` writes to JSONL on Drive and skips runs that already exist (resume).
+- A metrics script computing your 5 metrics, overall and per category.
+- Run Condition A on all scenarios. This is your first real result.
+- *Done when:* one command gives you a baseline table.
+
+## Phase 2: Guardrails
+
+**Step 5: G1, schema and business rules (1-2 sessions)**
+- Pydantic models per tool, validators for the 3 business rules, and the retry loop (max 2) that feeds the error back to the model.
+- Count malformed-call rates, since that's a metric.
+- Run Condition B.
+
+**Step 6: G2, self-consistency (1-2 sessions)**
+- Sample 3 times for write actions, compare normalized arguments (normalize dates and names first or you'll get false disagreements), take the majority, otherwise return a clarification.
+- Log the agreement stats; they'll be useful in your analysis.
+- Run Condition C.
+
+**Step 7: G3, human confirmation (1 session)**
+- Summary generator (build it from the *validated arguments in code*, not from LLM text), plus the simulated approver.
+- Implement two approvers: the oracle one from your report, and a noisy one with 10-20% wrong decisions.
+- Run Condition D with both.
+
+**Step 8: Injection handling (1 session)**
+- Delimiter framing for calendar text, plus verifying the injection scenarios actually run through all conditions.
+- Check by hand that injection scenarios really expose the model to the malicious text. Otherwise the test is meaningless.
+
+## Phase 3: Experiments
+
+**Step 9: Full Qwen campaign (2-3 sessions)**
+- Conditions A-D × all scenarios × 3-5 repeats. Do the math on runtime first: 60 scenarios × 4 conditions × 5 repeats is 1200 runs, and G2 triples the model calls. Test throughput on a small batch before committing.
+- Run in chunks, check the results on Drive after each one.
+- *Done when:* you have a complete, frozen results file for Qwen.
+
+**Step 10: Gemini backend (1-2 sessions, optional)**
+- Write a second backend class with the same interface as the Ollama one, keep the API key in Colab Secrets, and respect the free-tier rate limits (add sleeps and retries).
+- Rerun the campaign. This answers your research question.
+
+**Step 11: Condition E, constrained pipeline (3-5 sessions, optional)**
+- Intent classifier (LLM, constrained to a fixed label set), then a Python extractor (`dateparser` for dates, fuzzy matching for event targeting), then a missing-slot check, then LLM wording of the clarification.
+- Add phrasing-variation scenarios to the benchmark so the comparison is fair.
+- Cut this if you're behind. Nothing else depends on it.
+
+## Phase 4: Wrap-up
+
+**Step 12: Analysis (2 sessions)**
+- Tables and plots per condition, per category, and per model. Then the part examiners care about: manually read the failures that survived the guardrails and categorize them.
+- *Done when:* you can state an answer to your research question with numbers.
+
+**Step 13: Streamlit demo (1-2 sessions)**
+- Colab needs a tunnel (cloudflared) for this and it's annoying. I'd build it to run on your own laptop with Ollama installed, and keep Colab for experiments.
+- Google Calendar adapter only if everything else is done.
+
+**Step 14: Report and repo cleanup (3+ sessions)**
+- Update the report with real results, document the repo, and make a README with a "reproduce my results" notebook.
+- Start drafting the report text during Step 9 onward instead of leaving it all for the end.
+
+---
+
+**Total:** about 20-28 sessions with the optional parts, 16-20 without. Your Gemini and Condition E pieces are the buffer: drop them first if time gets tight.
