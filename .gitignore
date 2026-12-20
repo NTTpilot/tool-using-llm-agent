@@ -20,4 +20,4 @@ env/
 .ipynb_checkpoints/
 
 # Project materials excluded from version control
-pre-work/
+pre_work/
