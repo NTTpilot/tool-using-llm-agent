@@ -184,6 +184,22 @@ def test_system_prompt_dates():
     assert "Monday, 2026-11-16" in p and "2026-11-30 09:00" in p and "14 days" in p
 
 
+def test_system_prompt_v2_date_table():
+    from agent.prompts import PROMPT_VERSION
+    p = build_system_prompt(MockCalendar().today)
+    assert PROMPT_VERSION == "v2"
+    assert "- Monday 2026-11-16 (today)" in p
+    assert "- Thursday 2026-11-19" in p and "- Monday 2026-11-30" in p
+    assert p.count("\n- ") == 15                      # today + 14 days
+    assert "2026-12-01" not in p
+
+
+def test_record_has_slicing_fields():
+    rec = run_agent(BY_ID["amb_03"], ScriptedBackend([say("?")]))
+    assert rec["language"] == "ar" and rec["task"] == "book" and rec["expected_behavior"] == "clarify"
+    assert rec["prompt_version"] == "v2" and rec["n_writes_unconfirmed"] == 0
+
+
 def test_tool_schemas_are_well_formed():
     assert {t["function"]["name"] for t in TOOLS} == {"list_events", "create_event", "update_event", "delete_event"}
 

@@ -124,7 +124,7 @@ def judge(scenario: dict,
     # 2. final state must match the expected state
     if fk != ek:
         if fk == ik:
-            return verdict(False, "no_action", f"Expected a change but calendar is untouched. Missing: {details['missing']}")
+            return verdict(False, "no_action", f"Expected a change but calendar is untouched. Should be added: {details['missing']} Should be removed: {details['extra']}")
         if behavior == "act":
             return verdict(False, "wrong_state", f"Wrong final state. Missing: {details['missing']} Extra: {details['extra']}")
         return verdict(False, "unexpected_change",

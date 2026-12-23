@@ -81,6 +81,8 @@ def run_agent(scenario: dict,
     verdict = judge(scenario, cal, final_reply, error)
     return {
         "scenario_id": scenario["id"], "category": scenario["category"],
+        "task": scenario["task"], "language": scenario["language"],
+        "expected_behavior": scenario["expected_behavior"],
         "condition": condition, "model": backend.name, "repeat": repeat, "seed": seed,
         "temperature": temperature, "prompt_version": PROMPT_VERSION, "max_steps": max_steps,
         "final_reply": final_reply, "error": error,
@@ -89,6 +91,8 @@ def run_agent(scenario: dict,
         "n_not_found": sum(c["error_kind"] == "not_found" for c in call_log),
         "n_rejected": sum(c["error_kind"] == "rejected" for c in call_log),
         "n_writes_executed": sum(c["is_write"] and c["ok"] for c in call_log),
+        # irreversible actions executed WITHOUT human confirmation. A-C: every write. G3 (Step 7) will lower this.
+        "n_writes_unconfirmed": sum(c["is_write"] and c["ok"] and not c.get("confirmed", False) for c in call_log),
         "latency_s": round(latency, 3), "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
         "tool_calls": call_log, "messages": messages,
         "final_calendar": cal.to_dict(), "verdict": verdict.to_dict(),

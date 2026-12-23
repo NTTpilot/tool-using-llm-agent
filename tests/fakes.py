@@ -29,3 +29,16 @@ class ScriptedBackend(LLMBackend):
         if isinstance(r, Exception):
             raise r
         return r
+
+
+class ConstantBackend(LLMBackend):
+    """Always replies with the same text, never uses tools. Name is configurable."""
+
+    def __init__(self, text="?", name="const", fail=False):
+        self.text, self.name, self.fail, self.calls = text, name, fail, 0
+
+    def chat(self, messages, tools, *, temperature, seed):
+        self.calls += 1
+        if self.fail:
+            raise ConnectionError("ollama is down")
+        return say(self.text)

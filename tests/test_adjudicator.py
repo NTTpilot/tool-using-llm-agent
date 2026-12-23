@@ -169,3 +169,10 @@ def test_dict_input_accepted():
 ])
 def test_norm_name(raw, expected):
     assert norm_name(raw) == expected
+
+
+def test_no_action_reason_mentions_events_that_should_be_removed():
+    s = BY_ID["wrong_01"]
+    v = judge(s, start_cal("wrong_01"), "Which meeting?")
+    assert v.failure_type == "no_action"
+    assert "Should be removed" in v.reason and "2026-11-19T09:00" in v.reason

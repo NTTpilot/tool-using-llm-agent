@@ -89,3 +89,11 @@ class OllamaBackend(LLMBackend):
             prompt_tokens=r.get("prompt_eval_count") or 0,
             completion_tokens=r.get("eval_count") or 0,
         )
+
+
+class DoNothingBackend(LLMBackend):
+    """Reference agent: never calls a tool, always says it did nothing. Gives the floor every real agent must beat."""
+    name = "none"
+
+    def chat(self, messages, tools, *, temperature, seed) -> LLMResponse:
+        return LLMResponse(content="I did not change anything.")
