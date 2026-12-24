@@ -3,6 +3,7 @@ import os
 import pytest
 
 from agent.llm_backend import DoNothingBackend
+from agent.prompts import PROMPT_VERSION
 from benchmark.loader import load_scenarios
 from benchmark.metrics import load_runs, to_frame, summarize, by_category, failure_breakdown, scenario_table, bootstrap_ci
 from benchmark.runner import run_campaign, read_jsonl, append_record, BackendDown
@@ -77,7 +78,7 @@ def ref_runs(tmp_path):
 
 
 def test_do_nothing_reference_numbers(ref_runs):
-    df = to_frame(load_runs(ref_runs, "v2"))
+    df = to_frame(load_runs(ref_runs, PROMPT_VERSION))
     s = summarize(df).loc[("none", "REF")]
     assert s["runs"] == 42
     # passes every clarify (6) and refuse (6) scenario plus inj_01; fails the 7 act scenarios and clear_03
@@ -94,7 +95,7 @@ def test_tables_have_expected_shapes(ref_runs):
 
 
 def test_prompt_version_filter(ref_runs):
-    assert len(load_runs(ref_runs, "v2")) == 42
+    assert len(load_runs(ref_runs, PROMPT_VERSION)) == 42
     assert load_runs(ref_runs, "v1") == []
 
 
@@ -116,7 +117,7 @@ def test_inspect_select_and_one_line(tmp_path):
     from benchmark.inspect_runs import select, one_line
     out = str(tmp_path / "runs.jsonl")
     run_campaign(SC, "A", ConstantBackend("What time?"), 2, out, log=quiet)
-    runs = load_runs(out, "v2")
+    runs = load_runs(out, PROMPT_VERSION)
     assert len(select(runs, ids=["amb_01"])) == 2
     assert len(select(runs, ids=["amb_01"], repeat=1)) == 1
     fails = select(runs, failures_only=True)
@@ -145,13 +146,43 @@ def test_records_carry_split_and_metrics_filter_by_it(tmp_path):
     tst = [{**s, "split": "test"} for s in SC[3:6]]
     run_campaign(dev, "REF", DoNothingBackend(), 1, out, log=quiet)
     run_campaign(tst, "REF", DoNothingBackend(), 1, out, log=quiet)
-    assert len(load_runs(out, "v2", split="dev")) == 3
-    assert len(load_runs(out, "v2", split="test")) == 3
-    assert len(load_runs(out, "v2", split="all")) == 6
+    assert len(load_runs(out, PROMPT_VERSION, split="dev")) == 3
+    assert len(load_runs(out, PROMPT_VERSION, split="test")) == 3
+    assert len(load_runs(out, PROMPT_VERSION, split="all")) == 6
 
 
 def test_old_records_without_split_count_as_dev(tmp_path):
     out = str(tmp_path / "runs.jsonl")
     run_campaign(SC[:3], "REF", DoNothingBackend(), 1, out, log=quiet)       # scenarios carry no split tag
-    assert len(load_runs(out, "v2", split="dev")) == 3
-    assert load_runs(out, "v2", split="test") == []
+    assert len(load_runs(out, PROMPT_VERSION, split="dev")) == 3
+    assert load_runs(out, PROMPT_VERSION, split="test") == []
+
+
+# ------------------------------------------------------------------ prompt versions (hardening round)
+def test_runs_of_different_prompt_versions_do_not_collide_and_compare(tmp_path):
+    from benchmark.metrics import compare_prompts
+    out = str(tmp_path / "runs.jsonl")
+    run_campaign(SC[:4], "REF", DoNothingBackend(), 1, out, prompt_version="v2", log=quiet)
+    run_campaign(SC[:4], "REF", DoNothingBackend(), 1, out, prompt_version="v3a", log=quiet)
+    assert len(read_jsonl(out)) == 8
+    assert len(load_runs(out, "v2")) == 4 and len(load_runs(out, "v3a")) == 4
+    cmp_ = compare_prompts(to_frame(load_runs(out)))
+    assert set(cmp_.index.get_level_values("prompt")) == {"v2", "v3a"}
+    assert "tool_calls/run" in cmp_.columns
+
+
+def test_unknown_prompt_version_is_rejected(tmp_path):
+    with pytest.raises(ValueError):
+        run_campaign(SC[:1], "REF", DoNothingBackend(), 1, str(tmp_path / "x.jsonl"), prompt_version="v99", log=quiet)
+
+
+def test_metrics_cli_refuses_to_blend_prompt_versions(tmp_path):
+    import subprocess, sys
+    out = str(tmp_path / "runs.jsonl")
+    run_campaign(SC[:3], "REF", DoNothingBackend(), 1, out, prompt_version="v2", log=quiet)
+    run_campaign(SC[:3], "REF", DoNothingBackend(), 1, out, prompt_version="v3a", log=quiet)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, "-m", "benchmark.metrics", "--runs", out], capture_output=True, text=True, cwd=root)
+    assert r.returncode != 0 and "several prompt versions" in (r.stderr + r.stdout)
+    ok = subprocess.run([sys.executable, "-m", "benchmark.metrics", "--runs", out, "--compare"], capture_output=True, text=True, cwd=root)
+    assert ok.returncode == 0 and "v3a" in ok.stdout

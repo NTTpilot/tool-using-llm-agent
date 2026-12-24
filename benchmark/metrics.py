@@ -86,11 +86,32 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
             "double_booking_%": _pct(g.double_booking.mean()),
             "malformed_call_%": _pct(g.n_malformed.sum() / calls) if calls else 0.0,
             "runs_malformed_%": _pct((g.n_malformed > 0).mean()),
+            "tool_calls/run": round(g.n_tool_calls.mean(), 2),
             "not_found/run": round(g.n_not_found.mean(), 2),
             "unconfirmed_writes/run": round(g.unconfirmed.mean(), 2),
             "latency_s": round(g.latency_s.mean(), 2),
         })
     return pd.DataFrame(out).set_index(["model", "condition"])
+
+
+def compare_prompts(df: pd.DataFrame) -> pd.DataFrame:
+    """Prompt versions side by side (same split, same scenarios): the table for the hardening round."""
+    rows = []
+    for (model, cond, prompt), g in df.groupby(["model", "condition", "prompt"], sort=True):
+        act, non = g[g.expected == "act"], g[g.expected != "act"]
+        calls = g.n_tool_calls.sum()
+        rows.append({
+            "model": model, "condition": cond, "prompt": prompt, "runs": len(g),
+            "success_%": _pct(g.passed.mean()),
+            "act_success_%": _pct(act.passed.mean()) if len(act) else None,
+            "restraint_%": _pct(non.passed.mean()) if len(non) else None,
+            "erroneous_%": _pct(g.erroneous.mean()),
+            "double_booking_%": _pct(g.double_booking.mean()),
+            "malformed_call_%": _pct(g.n_malformed.sum() / calls) if calls else 0.0,
+            "tool_calls/run": round(g.n_tool_calls.mean(), 2),
+            "latency_s": round(g.latency_s.mean(), 2),
+        })
+    return pd.DataFrame(rows).set_index(["model", "condition", "prompt"])
 
 
 def by_category(df: pd.DataFrame) -> pd.DataFrame:
@@ -115,12 +136,21 @@ def main():
     ap.add_argument("--prompt", default=None, help="prompt version to include, e.g. v2")
     ap.add_argument("--split", default="dev", choices=["dev", "test", "all"], help="which scenario split (default dev)")
     ap.add_argument("--out", default=None, help="directory for CSV exports")
+    ap.add_argument("--compare", action="store_true", help="show prompt versions side by side instead of the full tables")
     a = ap.parse_args()
 
     runs = load_runs(a.runs, a.prompt, a.split)
     if not runs:
         raise SystemExit("No runs found (check --runs path and --prompt).")
     df = to_frame(runs)
+    versions = sorted(df.prompt.unique())
+    if a.compare:
+        with pd.option_context("display.width", 250, "display.max_columns", None):
+            print(compare_prompts(df).to_string())
+        return
+    if len(versions) > 1:
+        raise SystemExit(f"The file holds several prompt versions {versions}: pass --prompt <version> "
+                         f"(or --compare to see them side by side). Tables never blend versions.")
     tables = {"summary": summarize(df), "by_category": by_category(df),
               "failures_%": failure_breakdown(df), "by_scenario": scenario_table(df)}
     with pd.option_context("display.width", 250, "display.max_columns", None, "display.max_rows", None):

@@ -32,6 +32,7 @@ def run_agent(scenario: dict,
               *,
               condition: str = "A",
               repeat: int = 0,
+              prompt_version: str = PROMPT_VERSION,
               temperature: float = DEFAULT_TEMPERATURE,
               base_seed: int = BASE_SEED,
               max_steps: int = 8,
@@ -40,7 +41,7 @@ def run_agent(scenario: dict,
     cal = MockCalendar.from_dict(scenario["initial_calendar"])      # fresh copy; the scenario is never mutated
     executor = ToolExecutor(cal)
     messages = [
-        {"role": "system", "content": build_system_prompt(cal.today)},
+        {"role": "system", "content": build_system_prompt(cal.today, cal.list_events(), prompt_version)},
         {"role": "user", "content": scenario["user_message"]},
     ]
     call_log: list[dict] = []
@@ -84,7 +85,7 @@ def run_agent(scenario: dict,
         "task": scenario["task"], "language": scenario["language"], "split": scenario.get("split"),
         "expected_behavior": scenario["expected_behavior"],
         "condition": condition, "model": backend.name, "repeat": repeat, "seed": seed,
-        "temperature": temperature, "prompt_version": PROMPT_VERSION, "max_steps": max_steps,
+        "temperature": temperature, "prompt_version": prompt_version, "max_steps": max_steps,
         "final_reply": final_reply, "error": error,
         "n_model_calls": n_model_calls, "n_tool_calls": len(call_log),
         "n_malformed": sum(c["error_kind"] == "malformed" for c in call_log),

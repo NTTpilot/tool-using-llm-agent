@@ -22,7 +22,7 @@ from typing import Callable, Optional
 from agent.agent import DEFAULT_TEMPERATURE
 from agent.conditions import get_condition
 from agent.llm_backend import LLMBackend, DoNothingBackend
-from agent.prompts import PROMPT_VERSION, FROZEN_VERSIONS
+from agent.prompts import PROMPT_VERSION, PROMPT_BUILDERS, FROZEN_VERSIONS
 from benchmark.loader import load_scenarios
 
 
@@ -67,20 +67,20 @@ class BackendDown(RuntimeError):
 
 
 def run_campaign(scenarios: list[dict], condition: str, backend: LLMBackend, n_repeats: int, out_path: str, *,
-                 max_steps: int = 8, temperature: float = DEFAULT_TEMPERATURE,
+                 prompt_version: str = PROMPT_VERSION, max_steps: int = 8, temperature: float = DEFAULT_TEMPERATURE,
                  max_backend_failures: int = 3, log: Callable[[str], None] = print) -> dict:
     fn = get_condition(condition)
     done = {record_key(r) for r in read_jsonl(out_path)}
     todo = [(rep, s) for rep in range(n_repeats) for s in scenarios
-            if (s["id"], condition, backend.name, rep, PROMPT_VERSION) not in done]
+            if (s["id"], condition, backend.name, rep, prompt_version) not in done]
     stats = {"total": len(scenarios) * n_repeats, "skipped": len(scenarios) * n_repeats - len(todo),
              "ran": 0, "passed": 0, "backend_failures": 0}
-    log(f"[{condition} | {backend.name} | prompt {PROMPT_VERSION}] {len(todo)} runs to do, {stats['skipped']} already done")
+    log(f"[{condition} | {backend.name} | prompt {prompt_version}] {len(todo)} runs to do, {stats['skipped']} already done")
 
     consecutive_down = 0
     t_start = time.time()
     for i, (rep, s) in enumerate(todo, 1):
-        rec = fn(s, backend, repeat=rep, temperature=temperature, max_steps=max_steps)
+        rec = fn(s, backend, repeat=rep, temperature=temperature, max_steps=max_steps, prompt_version=prompt_version)
         if (rec["error"] or "").startswith("backend_error"):
             consecutive_down += 1
             stats["backend_failures"] += 1
@@ -125,13 +125,15 @@ def main():
                     help="scenario split (test is held out and must be selected explicitly)")
     ap.add_argument("--ids", nargs="*", default=None, help="only these scenario ids")
     ap.add_argument("--temperature", type=float, default=DEFAULT_TEMPERATURE)
+    ap.add_argument("--prompt-version", default=PROMPT_VERSION, choices=sorted(PROMPT_BUILDERS))
     a = ap.parse_args()
 
-    check_split_allowed(a.split, a.model)
+    check_split_allowed(a.split, a.model, a.prompt_version)
     scenarios = [{**s, "split": a.split} for s in load_scenarios(split=a.split)]
     if a.ids:
         scenarios = [s for s in scenarios if s["id"] in a.ids]
-    run_campaign(scenarios, a.condition, make_backend(a.model), a.repeats, a.out, temperature=a.temperature)
+    run_campaign(scenarios, a.condition, make_backend(a.model), a.repeats, a.out,
+                 prompt_version=a.prompt_version, temperature=a.temperature)
 
 
 if __name__ == "__main__":
