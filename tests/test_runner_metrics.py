@@ -109,3 +109,16 @@ def test_bootstrap_ci_sane():
     assert lo == hi == 1.0
     lo, hi = bootstrap_ci([0.0, 1.0] * 10)
     assert 0.2 < lo < 0.5 < hi < 0.8
+
+
+# ------------------------------------------------------------------ inspect tool
+def test_inspect_select_and_one_line(tmp_path):
+    from benchmark.inspect_runs import select, one_line
+    out = str(tmp_path / "runs.jsonl")
+    run_campaign(SC, "A", ConstantBackend("What time?"), 2, out, log=quiet)
+    runs = load_runs(out, "v2")
+    assert len(select(runs, ids=["amb_01"])) == 2
+    assert len(select(runs, ids=["amb_01"], repeat=1)) == 1
+    fails = select(runs, failures_only=True)
+    assert fails and all(not r["verdict"]["passed"] for r in fails)
+    assert "no_action" in one_line(fails[0])
