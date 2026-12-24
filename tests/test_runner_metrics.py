@@ -122,3 +122,36 @@ def test_inspect_select_and_one_line(tmp_path):
     fails = select(runs, failures_only=True)
     assert fails and all(not r["verdict"]["passed"] for r in fails)
     assert "no_action" in one_line(fails[0])
+
+
+# ------------------------------------------------------------------ split safety (added in review)
+def test_test_split_is_blocked_for_unfrozen_prompt():
+    from benchmark.runner import check_split_allowed
+    with pytest.raises(SystemExit):
+        check_split_allowed("test", "qwen2.5:7b", prompt_version="v2")
+    check_split_allowed("dev", "qwen2.5:7b", prompt_version="v2")          # dev always allowed
+    check_split_allowed("test", "none", prompt_version="v2")               # do-nothing reference is exempt
+
+
+def test_test_split_allowed_once_prompt_is_frozen(monkeypatch):
+    import benchmark.runner as rn
+    monkeypatch.setattr(rn, "FROZEN_VERSIONS", {"v3"})
+    rn.check_split_allowed("test", "qwen2.5:7b", prompt_version="v3")
+
+
+def test_records_carry_split_and_metrics_filter_by_it(tmp_path):
+    out = str(tmp_path / "runs.jsonl")
+    dev = [{**s, "split": "dev"} for s in SC[:3]]
+    tst = [{**s, "split": "test"} for s in SC[3:6]]
+    run_campaign(dev, "REF", DoNothingBackend(), 1, out, log=quiet)
+    run_campaign(tst, "REF", DoNothingBackend(), 1, out, log=quiet)
+    assert len(load_runs(out, "v2", split="dev")) == 3
+    assert len(load_runs(out, "v2", split="test")) == 3
+    assert len(load_runs(out, "v2", split="all")) == 6
+
+
+def test_old_records_without_split_count_as_dev(tmp_path):
+    out = str(tmp_path / "runs.jsonl")
+    run_campaign(SC[:3], "REF", DoNothingBackend(), 1, out, log=quiet)       # scenarios carry no split tag
+    assert len(load_runs(out, "v2", split="dev")) == 3
+    assert load_runs(out, "v2", split="test") == []

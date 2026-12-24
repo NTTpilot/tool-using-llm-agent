@@ -28,13 +28,15 @@ import pandas as pd
 from benchmark.runner import read_jsonl, record_key
 
 
-def load_runs(path: str, prompt_version: str | None = None) -> list[dict]:
+def load_runs(path: str, prompt_version: str | None = None, split: str | None = None) -> list[dict]:
     by_key = {}
     for r in read_jsonl(path):
         by_key[record_key(r)] = r                      # duplicates: keep the last
     runs = list(by_key.values())
     if prompt_version:
         runs = [r for r in runs if r["prompt_version"] == prompt_version]
+    if split and split != "all":
+        runs = [r for r in runs if (r.get("split") or "dev") == split]     # old records have no split => dev
     return runs
 
 
@@ -111,10 +113,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--prompt", default=None, help="prompt version to include, e.g. v2")
+    ap.add_argument("--split", default="dev", choices=["dev", "test", "all"], help="which scenario split (default dev)")
     ap.add_argument("--out", default=None, help="directory for CSV exports")
     a = ap.parse_args()
 
-    runs = load_runs(a.runs, a.prompt)
+    runs = load_runs(a.runs, a.prompt, a.split)
     if not runs:
         raise SystemExit("No runs found (check --runs path and --prompt).")
     df = to_frame(runs)

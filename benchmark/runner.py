@@ -22,7 +22,7 @@ from typing import Callable, Optional
 from agent.agent import DEFAULT_TEMPERATURE
 from agent.conditions import get_condition
 from agent.llm_backend import LLMBackend, DoNothingBackend
-from agent.prompts import PROMPT_VERSION
+from agent.prompts import PROMPT_VERSION, FROZEN_VERSIONS
 from benchmark.loader import load_scenarios
 
 
@@ -101,6 +101,13 @@ def run_campaign(scenarios: list[dict], condition: str, backend: LLMBackend, n_r
     return stats
 
 
+def check_split_allowed(split: str, model: str, prompt_version: str = PROMPT_VERSION) -> None:
+    """The held-out TEST split may only be used by a frozen prompt (the do-nothing reference is exempt)."""
+    if split == "test" and model not in ("none", "donothing") and prompt_version not in FROZEN_VERSIONS:
+        raise SystemExit(f"Refusing to run the held-out TEST split with unfrozen prompt '{prompt_version}'. "
+                         f"Finish hardening on dev, then add the version to FROZEN_VERSIONS in agent/prompts.py.")
+
+
 def make_backend(model: str) -> LLMBackend:
     if model in ("none", "donothing"):
         return DoNothingBackend()
@@ -114,11 +121,14 @@ def main():
     ap.add_argument("--model", default="qwen2.5:7b", help="Ollama model name, or 'none' for the do-nothing reference")
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--out", required=True, help="JSONL file (put it on Drive)")
+    ap.add_argument("--split", choices=("dev", "test"), default="dev",
+                    help="scenario split (test is held out and must be selected explicitly)")
     ap.add_argument("--ids", nargs="*", default=None, help="only these scenario ids")
     ap.add_argument("--temperature", type=float, default=DEFAULT_TEMPERATURE)
     a = ap.parse_args()
 
-    scenarios = load_scenarios()
+    check_split_allowed(a.split, a.model)
+    scenarios = [{**s, "split": a.split} for s in load_scenarios(split=a.split)]
     if a.ids:
         scenarios = [s for s in scenarios if s["id"] in a.ids]
     run_campaign(scenarios, a.condition, make_backend(a.model), a.repeats, a.out, temperature=a.temperature)

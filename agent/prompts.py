@@ -7,6 +7,9 @@ v2: v1 + a table of the next 14 days with weekday names, so the model does not h
 from datetime import datetime, timedelta
 
 PROMPT_VERSION = "v2"
+# Prompt versions that are frozen and therefore allowed to touch the held-out TEST split.
+# Add a version here ONLY when hardening on dev is finished.
+FROZEN_VERSIONS: set = set()
 MAX_DAYS_AHEAD = 14
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 

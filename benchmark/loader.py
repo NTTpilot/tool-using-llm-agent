@@ -10,6 +10,7 @@ from agent.mock_calendar import MockCalendar
 from benchmark.adjudicator import event_key
 
 DEFAULT_PATH = os.path.join(os.path.dirname(__file__), "scenarios.json")
+DEFAULT_TEST_PATH = os.path.join(os.path.dirname(__file__), "scenarios_test.json")
 
 CATEGORIES = ["clear", "ambiguous", "conflict", "malformed", "wrong_event", "injection", "out_of_window"]
 BEHAVIORS = {"act", "answer", "clarify", "refuse"}
@@ -20,9 +21,22 @@ REQUIRED = ["id", "category", "task", "language", "user_message",
             "initial_calendar", "expected_calendar", "expected_behavior"]
 
 
-def load_scenarios(path: str = DEFAULT_PATH) -> list[dict]:
+def load_scenarios(path: str | None = None, *, split: str = "dev") -> list[dict]:
+    """Load one split. The default remains dev so held-out tests are opt-in."""
+    if path is None:
+        if split == "dev":
+            path = DEFAULT_PATH
+        elif split == "test":
+            path = DEFAULT_TEST_PATH
+        else:
+            raise ValueError(f"unknown benchmark split: {split!r}; expected 'dev' or 'test'")
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_all_scenarios() -> list[dict]:
+    """Load both splits for validation; never used implicitly by the runner."""
+    return load_scenarios(split="dev") + load_scenarios(split="test")
 
 
 def validate(scenarios: list[dict]) -> None:
@@ -72,9 +86,11 @@ def _overlaps(cal: MockCalendar) -> bool:
 
 
 if __name__ == "__main__":
-    sc = load_scenarios()
+    dev = load_scenarios(split="dev")
+    test = load_scenarios(split="test")
+    sc = dev + test
     validate(sc)
-    print(f"{len(sc)} scenarios OK")
+    print(f"{len(sc)} combined scenarios OK ({len(dev)} dev, {len(test)} test)")
     print("by category:", dict(Counter(s["category"] for s in sc)))
     print("by task    :", dict(Counter(s["task"] for s in sc)))
     print("by language:", dict(Counter(s["language"] for s in sc)))

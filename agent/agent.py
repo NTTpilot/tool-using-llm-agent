@@ -81,7 +81,7 @@ def run_agent(scenario: dict,
     verdict = judge(scenario, cal, final_reply, error)
     return {
         "scenario_id": scenario["id"], "category": scenario["category"],
-        "task": scenario["task"], "language": scenario["language"],
+        "task": scenario["task"], "language": scenario["language"], "split": scenario.get("split"),
         "expected_behavior": scenario["expected_behavior"],
         "condition": condition, "model": backend.name, "repeat": repeat, "seed": seed,
         "temperature": temperature, "prompt_version": PROMPT_VERSION, "max_steps": max_steps,
