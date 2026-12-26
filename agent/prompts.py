@@ -3,7 +3,7 @@ System prompts. A version is FROZEN once used for results: never edit its text, 
 The version is logged in every run record and is part of the run key.
 
 v2  : rules + 15-day weekday table (first baseline).                                   [kept byte-identical]
-v3c : v3b with PROMPT DEFECTS removed (found in v3b transcripts): (1) bracketed stage directions such as
+v3c : REJECTED iteration (kept for the record): v3b with PROMPT DEFECTS removed (found in v3b transcripts): (1) bracketed stage directions such as
       "[no tool call]" were copied literally into replies -> examples are now written in prose;
       (2) the delete-CHECK made the model echo the instruction and stop -> delete has no CHECK any more
       (v3a, which had none, scored 100% on wrong_01);
@@ -22,13 +22,13 @@ Hardening protocol (see README / report): iterate on the DEV split only, at most
 from datetime import datetime, timedelta
 from typing import Optional, Sequence
 
-PROMPT_VERSION = "v3c"                      # default used by the agent/runner (override with --prompt-version)
+PROMPT_VERSION = "v3b"                      # FROZEN hardened prompt; default used by the agent/runner (override with --prompt-version)
 MAX_DAYS_AHEAD = 14
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 # Prompt versions that are frozen and therefore allowed to touch the held-out TEST split.
 # Add a version here ONLY when hardening on dev is finished.
-FROZEN_VERSIONS: set = set()
+FROZEN_VERSIONS: set = {"v3b"}              # v3b won the dev hardening round (balanced 66.7 vs v3c 63.1, v3a 59.5, v2 41.7)
 
 
 def _day(dt: datetime) -> str:

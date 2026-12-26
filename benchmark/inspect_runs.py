@@ -40,6 +40,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--prompt", default=None)
+    ap.add_argument("--split", default=None, choices=["dev", "test", "all"])
     ap.add_argument("--condition", default=None)
     ap.add_argument("--model", default=None, help="substring of the model name")
     ap.add_argument("--ids", nargs="*", default=None)
@@ -47,7 +48,7 @@ def main():
     ap.add_argument("--failures", action="store_true", help="only failing runs, one line each")
     a = ap.parse_args()
 
-    sel = select(load_runs(a.runs, a.prompt), a.ids, a.condition, a.repeat, a.model, failures_only=a.failures)
+    sel = select(load_runs(a.runs, a.prompt, a.split), a.ids, a.condition, a.repeat, a.model, failures_only=a.failures)
     if not sel:
         raise SystemExit("No matching runs.")
     for r in sel:

@@ -210,6 +210,17 @@ def test_v3b_prompt_text_is_frozen():
     assert hashlib.sha256(p.encode()).hexdigest() == "c0a53400ef0250c8e3510f15dd84d9da3327c8d7a2a1060e9f66b15389f3bb4c"
 
 
+def test_v3c_prompt_text_is_frozen():
+    import hashlib
+    p = build_system_prompt(MockCalendar().today, [], "v3c")
+    assert hashlib.sha256(p.encode()).hexdigest() == "3b8f0e4a8cc4f385f3a6f38863465fbbf5c74d2563460519297318a5217ae189"
+
+
+def test_only_v3b_is_frozen_for_the_test_split():
+    from agent.prompts import FROZEN_VERSIONS, PROMPT_VERSION as active
+    assert FROZEN_VERSIONS == {"v3b"} and active == "v3b"
+
+
 def test_v3c_removes_the_v3b_defects():
     cal = MockCalendar.from_dict(BY_ID["wrong_01"]["initial_calendar"])
     p = build_system_prompt(cal.today, cal.list_events(), "v3c")
