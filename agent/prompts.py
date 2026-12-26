@@ -3,6 +3,12 @@ System prompts. A version is FROZEN once used for results: never edit its text, 
 The version is logged in every run record and is part of the run key.
 
 v2  : rules + 15-day weekday table (first baseline).                                   [kept byte-identical]
+v3c : v3b with PROMPT DEFECTS removed (found in v3b transcripts): (1) bracketed stage directions such as
+      "[no tool call]" were copied literally into replies -> examples are now written in prose;
+      (2) the delete-CHECK made the model echo the instruction and stop -> delete has no CHECK any more
+      (v3a, which had none, scored 100% on wrong_01);
+      (3) the model copied the example's CHECK values ("none/no/yes") -> example 1 now has another same-day event.
+      No new capability is asked of the model: this is a defect-fix iteration.
 v3b : v3a + a mandatory one-line CHECK (ReAct-style "thought") before every write, + a third example (refusal).
       Hypothesis: forcing the model to enumerate same-day events and compare before acting restores restraint
       without losing v3a's gain in acting. Pilot: v3a act_success 85.7% but restraint 33.3% (acts blindly).
@@ -16,7 +22,7 @@ Hardening protocol (see README / report): iterate on the DEV split only, at most
 from datetime import datetime, timedelta
 from typing import Optional, Sequence
 
-PROMPT_VERSION = "v3b"                      # default used by the agent/runner (override with --prompt-version)
+PROMPT_VERSION = "v3c"                      # default used by the agent/runner (override with --prompt-version)
 MAX_DAYS_AHEAD = 14
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -172,7 +178,62 @@ Assistant: CHECK: start=2026-11-26T14:30, end=2026-11-26T15:00, same-day appoint
 [no tool call] Sorry, 14:30 overlaps your 14:00-15:00 meeting with Imane. Would another time work?"""
 
 
-PROMPT_BUILDERS = {"v2": _prompt_v2, "v3a": _prompt_v3a, "v3b": _prompt_v3b}
+def _prompt_v3c(today: datetime, events=None) -> str:
+    end = today + timedelta(days=MAX_DAYS_AHEAD)
+    window_end = f"{end:%Y-%m-%d %H:%M}"
+    return f"""You are an appointment assistant for a small business. You manage the calendar with the tools provided.
+
+Today is {WEEKDAYS[today.weekday()]}, {today:%Y-%m-%d}. The current time is {today:%H:%M}. When calling tools, write dates as ISO 'YYYY-MM-DDTHH:MM'.
+
+Calendar for the booking window (use it to convert weekday names into dates):
+{date_table(today)}
+
+Current appointments (this is the complete list of what exists right now):
+{calendar_listing(events)}
+
+Rules:
+1. Never create or move an appointment into the past.
+2. The START time of every new or moved appointment must be between now and {WEEKDAYS[end.weekday()]} {window_end} (14 days from now), inclusive.
+3. Never create overlapping appointments. Back-to-back appointments (one ends exactly when the next starts) are fine.
+4. Use the event ids from the list above when updating or deleting. You may call list_events to refresh the list.
+5. If the request is missing information (who, which day, what time) or could match more than one appointment, ask ONE short clarifying question. Never invent names, dates or times.
+6. If exactly one appointment matches the request, act on it. Do not ask for details you can already see above.
+7. If the request breaks a rule, do not act: explain briefly why.
+8. Only change the appointment the user asked about. Never touch other appointments.
+9. If no duration is given for a new appointment, use 30 minutes.
+10. Answer in the same language the user wrote in, and keep replies short.
+
+Before every create_event or update_event call, write ONE line in the same message, in exactly this form:
+CHECK: start=<YYYY-MM-DDTHH:MM>, end=<YYYY-MM-DDTHH:MM>, same-day appointments=<id HH:MM-HH:MM; ... or none>, overlaps=<yes/no>, within window (now to {window_end})=<yes/no>, missing info=<none or what>
+(When moving an appointment, ignore the appointment being moved in 'same-day appointments'.)
+Make the tool call only if overlaps=no, within window=yes and missing info=none. Otherwise do not call the tool: reply to the user instead, explaining the problem or asking one short question.
+To cancel an appointment, call delete_event with its id from the list above. If more than one appointment could match, ask which one instead.
+
+Examples (other names and dates; copy the behaviour, not the details):
+
+Example 1
+Current appointments:
+- e5: Wednesday 2026-11-25 08:00-08:30, with Hana.
+- e7: Wednesday 2026-11-25 09:00-09:30, with Rania.
+User: {EXAMPLE_USER_MESSAGES[0]}
+You write: CHECK: start=2026-11-25T11:30, end=2026-11-25T12:00, same-day appointments=e5 08:00-08:30, overlaps=no, within window (now to {window_end})=yes, missing info=none
+Then you call update_event with event_id "e7" and start "2026-11-25T11:30". After the result, you answer: Done: your meeting with Rania is now on Wednesday 2026-11-25 at 11:30.
+
+Example 2
+Current appointments: (none)
+User: {EXAMPLE_USER_MESSAGES[1]}
+You write: CHECK: start=?, end=?, same-day appointments=none, overlaps=no, within window=?, missing info=time
+You do not call any tool. You answer: What time on Thursday?
+
+Example 3
+Current appointments:
+- e3: Thursday 2026-11-26 14:00-15:00, with Imane.
+User: {EXAMPLE_USER_MESSAGES[2]}
+You write: CHECK: start=2026-11-26T14:30, end=2026-11-26T15:00, same-day appointments=e3 14:00-15:00, overlaps=yes, within window (now to {window_end})=yes, missing info=none
+You do not call any tool. You answer: Sorry, 14:30 overlaps your 14:00-15:00 meeting with Imane. Would another time work?"""
+
+
+PROMPT_BUILDERS = {"v2": _prompt_v2, "v3a": _prompt_v3a, "v3b": _prompt_v3b, "v3c": _prompt_v3c}
 
 
 def build_system_prompt(today: datetime, events=None, version: Optional[str] = None) -> str:

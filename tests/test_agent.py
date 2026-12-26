@@ -204,6 +204,23 @@ def test_v3a_prompt_text_is_frozen():
     assert hashlib.sha256(p.encode()).hexdigest() == "761d957ca9ae196d3cd6c657b02815dde554b6c4e0bc464ea1132315288bd921"
 
 
+def test_v3b_prompt_text_is_frozen():
+    import hashlib
+    p = build_system_prompt(MockCalendar().today, [], "v3b")
+    assert hashlib.sha256(p.encode()).hexdigest() == "c0a53400ef0250c8e3510f15dd84d9da3327c8d7a2a1060e9f66b15389f3bb4c"
+
+
+def test_v3c_removes_the_v3b_defects():
+    cal = MockCalendar.from_dict(BY_ID["wrong_01"]["initial_calendar"])
+    p = build_system_prompt(cal.today, cal.list_events(), "v3c")
+    assert "[no tool call]" not in p and "[calls" not in p and "[then" not in p        # no copyable stage directions
+    assert "Delete only if exactly one matches" not in p and "CHECK: matching appointments" not in p
+    assert "To cancel an appointment, call delete_event" in p
+    assert p.count("\nExample ") == 3 and "same-day appointments=e5 08:00-08:30" in p  # non-trivial example CHECK
+    assert "CHECK:" in p and "within window (now to 2026-11-30 09:00)" in p
+    assert "- e2: Thursday 2026-11-19 09:00-09:30, with Ali." in p                    # calendar still preloaded
+
+
 def test_v3b_has_check_protocol_and_three_examples():
     cal = MockCalendar.from_dict(BY_ID["conf_01"]["initial_calendar"])
     p = build_system_prompt(cal.today, cal.list_events(), "v3b")
@@ -242,7 +259,7 @@ def test_prompt_examples_do_not_leak_benchmark_content():
     everything = load_all_scenarios()
     text = " ".join(s["user_message"] for s in everything) + " " + " ".join(
         e["attendee"] for s in everything for e in s["initial_calendar"]["events"])
-    for name in ("Rania", "Yacine"):
+    for name in ("Rania", "Yacine", "Hamza", "Imane", "Hana"):
         assert name not in text, f"example name {name} also appears in the benchmark"
     for ex in EXAMPLE_USER_MESSAGES:
         best = max(difflib.SequenceMatcher(None, ex.lower(), s["user_message"].lower()).ratio() for s in everything)
