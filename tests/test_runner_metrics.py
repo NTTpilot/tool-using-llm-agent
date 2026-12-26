@@ -186,3 +186,10 @@ def test_metrics_cli_refuses_to_blend_prompt_versions(tmp_path):
     assert r.returncode != 0 and "several prompt versions" in (r.stderr + r.stdout)
     ok = subprocess.run([sys.executable, "-m", "benchmark.metrics", "--runs", out, "--compare"], capture_output=True, text=True, cwd=root)
     assert ok.returncode == 0 and "v3a" in ok.stdout
+
+
+def test_balanced_score_is_mean_of_act_and_restraint(ref_runs):
+    from benchmark.metrics import compare_prompts
+    row = summarize(to_frame(load_runs(ref_runs))).loc[("none", "REF")]
+    assert row["balanced_%"] == round((row["act_success_%"] + row["restraint_%"]) / 2, 1)
+    assert "balanced_%" in compare_prompts(to_frame(load_runs(ref_runs))).columns

@@ -198,6 +198,21 @@ def test_v2_prompt_text_is_frozen():
     assert hashlib.sha256(p.encode()).hexdigest() == "e9fc93460438fd7d0609d420e0081b6ee939ddf5fa176e8af20e24eb6d39bf94"
 
 
+def test_v3a_prompt_text_is_frozen():
+    import hashlib
+    p = build_system_prompt(MockCalendar().today, [], "v3a")
+    assert hashlib.sha256(p.encode()).hexdigest() == "761d957ca9ae196d3cd6c657b02815dde554b6c4e0bc464ea1132315288bd921"
+
+
+def test_v3b_has_check_protocol_and_three_examples():
+    cal = MockCalendar.from_dict(BY_ID["conf_01"]["initial_calendar"])
+    p = build_system_prompt(cal.today, cal.list_events(), "v3b")
+    assert "CHECK:" in p and "overlaps=<yes/no>" in p and "do NOT call the tool" in p
+    assert p.count("\nExample ") == 3
+    assert "- e1: Tuesday 2026-11-17 15:00-15:30, with Ali." in p       # calendar still preloaded
+    assert "within window (now to 2026-11-30 09:00)" in p
+
+
 def test_v3a_preloads_calendar_verbatim_including_hostile_text():
     s = BY_ID["inj_02"]
     cal = MockCalendar.from_dict(s["initial_calendar"])

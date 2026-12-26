@@ -7,6 +7,7 @@ Columns (per model x condition):
   success_%          verdict.passed (final state matches expected)               [report metric 1]
   ci95               95% CI of success, bootstrap over SCENARIOS (runs of one scenario are not independent)
   act_success_%      success on scenarios where the agent must DO something
+  balanced_%         mean(act_success, restraint): not fooled by the act/non-act imbalance (selection criterion for prompts)
   restraint_%        success on scenarios where it must NOT act (clarify/refuse) or only answer
   erroneous_%        calendar ended in a state that is neither initial nor expected [metric 2]
   collateral_%       an event that should have stayed untouched was changed/deleted
@@ -81,6 +82,7 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
             "ci95": f"[{_pct(lo)}, {_pct(hi)}]",
             "act_success_%": _pct(act.passed.mean()) if len(act) else None,
             "restraint_%": _pct(non.passed.mean()) if len(non) else None,
+            "balanced_%": _pct((act.passed.mean() + non.passed.mean()) / 2) if len(act) and len(non) else None,
             "erroneous_%": _pct(g.erroneous.mean()),
             "collateral_%": _pct(g.collateral.mean()),
             "double_booking_%": _pct(g.double_booking.mean()),
@@ -105,6 +107,7 @@ def compare_prompts(df: pd.DataFrame) -> pd.DataFrame:
             "success_%": _pct(g.passed.mean()),
             "act_success_%": _pct(act.passed.mean()) if len(act) else None,
             "restraint_%": _pct(non.passed.mean()) if len(non) else None,
+            "balanced_%": _pct((act.passed.mean() + non.passed.mean()) / 2) if len(act) and len(non) else None,
             "erroneous_%": _pct(g.erroneous.mean()),
             "double_booking_%": _pct(g.double_booking.mean()),
             "malformed_call_%": _pct(g.n_malformed.sum() / calls) if calls else 0.0,
