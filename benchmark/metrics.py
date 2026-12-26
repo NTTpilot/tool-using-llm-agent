@@ -53,6 +53,7 @@ def to_frame(runs: list[dict]) -> pd.DataFrame:
             erroneous=bool(v["erroneous_action"]), collateral=bool(v["collateral_damage"]),
             double_booking=bool(v["double_booking"]), behavior_match=v["behavior_match"],
             n_tool_calls=r["n_tool_calls"], n_malformed=r["n_malformed"], n_not_found=r["n_not_found"],
+            n_rejected=r.get("n_rejected", 0),
             unconfirmed=r.get("n_writes_unconfirmed", r["n_writes_executed"]), latency_s=r["latency_s"],
         ))
     return pd.DataFrame(rows)
@@ -89,6 +90,7 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
             "malformed_call_%": _pct(g.n_malformed.sum() / calls) if calls else 0.0,
             "runs_malformed_%": _pct((g.n_malformed > 0).mean()),
             "tool_calls/run": round(g.n_tool_calls.mean(), 2),
+            "rejected/run": round(g.n_rejected.mean(), 2),
             "not_found/run": round(g.n_not_found.mean(), 2),
             "unconfirmed_writes/run": round(g.unconfirmed.mean(), 2),
             "latency_s": round(g.latency_s.mean(), 2),

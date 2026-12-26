@@ -66,7 +66,7 @@ def test_backend_down_is_not_saved_and_aborts(tmp_path):
 
 def test_unknown_condition_is_a_clear_error(tmp_path):
     with pytest.raises(NotImplementedError):
-        run_campaign(SC[:1], "B", ConstantBackend(), 1, str(tmp_path / "x.jsonl"), log=quiet)
+        run_campaign(SC[:1], "C", ConstantBackend(), 1, str(tmp_path / "x.jsonl"), log=quiet)   # C arrives in Step 6
 
 
 # ------------------------------------------------------------------ metrics
